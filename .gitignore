@@ -1,0 +1,9 @@
+# Pipeline outputs (rebuilt from raw data; share the .gdb and .xlsx through the team drive, not git)
+pipeline/outputs/
+*.gdb/
+*.lock
+__pycache__/
+*.pyc
+.venv/
+.DS_Store
+Thumbs.db

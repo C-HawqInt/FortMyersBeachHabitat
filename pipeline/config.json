@@ -1,0 +1,49 @@
+{
+  "_readme": "Paths are relative to raw_dir. Set raw_dir to your local GIS_Data folder, or pass --raw on the command line. To add a survey year, add one entry to seagrass and rerun build.py.",
+  "raw_dir": "D:/CHAWQ/FortMyersBeach/GIS_Data",
+  "work_crs": 6439,
+  "study_area": {
+    "_note": "Rectangle in EPSG:6439 (NAD83(2011) Florida GDL Albers, meters) bounding OysterBeds_FMB and the FWC seagrass clip. Replace with a polygon file by setting path (and optional layer).",
+    "bbox": [601925.770, 261311.801, 615950.362, 277235.224],
+    "path": null,
+    "layer": null
+  },
+  "seagrass": [
+    {"year": 1999, "path": "Seagrass/Seagrass_WestCoast_1999_*/*.shp", "crs": 2881},
+    {"year": 2003, "path": "Seagrass/Seagrass_WestCoast_2003_*/*.shp", "crs": 2881},
+    {"year": 2008, "path": "Seagrass/Seagrass_WestCoast_2008_*/*.shp", "crs": 2881},
+    {"year": 2014, "path": "Seagrass/Seagrass_WestCoast_2014_*/*.shp", "crs": 2881},
+    {"year": 2021, "path": "Seagrass/Seagrass_WestCoast_2021_*/*.shp", "crs": 2881}
+  ],
+  "class_names": {
+    "0": "Not Classified (Land)",
+    "5400": "Bays and Estuaries (Open Water)",
+    "5700": "Marine (Gulf of Mexico)",
+    "6500": "Unvegetated Bottom (Barren Substrate)",
+    "6510": "Tidal Flats",
+    "6540": "Oyster Beds",
+    "9113": "Seagrass - Patchy",
+    "9116": "Seagrass - Continuous",
+    "9121": "Attached Algae"
+  },
+  "class_groups": {
+    "0": "Land", "5400": "Open Water", "5700": "Open Water", "6500": "Unvegetated Bottom", "6510": "Unvegetated Bottom",
+    "6540": "Oyster", "9113": "Seagrass", "9116": "Seagrass", "9121": "Attached Algae"
+  },
+  "keep_original_labels": ["No SAV"],
+  "seagrass_codes": {"patchy": 9113, "continuous": 9116},
+  "land_code": 0,
+  "oysters": {
+    "historic": {"label": "1999", "path": "FortMyersBeach/FortMyersBeach.gdb", "layer": "OysterBeds_1999", "crs": null},
+    "current":  {"label": "2021", "path": "FortMyersBeach/FortMyersBeach.gdb", "layer": "OysterBeds_FMB", "crs": null},
+    "match_distance_m": 10
+  },
+  "grid_cell_m": 250,
+  "raster_res_m": 5,
+  "outputs": {
+    "gis_dir": "outputs",
+    "gdb": "FMB_HabitatChange.gdb",
+    "xlsx": "FMB_HabitatChange_Stats.xlsx",
+    "web_data_dir": "../data"
+  }
+}

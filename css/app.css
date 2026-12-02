@@ -1,0 +1,79 @@
+
+/* VOICE: a field scientist's briefing to a town council: calm, exact, solutions-first.
+   IDEA: a nautical habitat chart of Estero Island, re-surveyed five times.
+   PICTURE: the map itself, large, with a year/period switch; land drawn from the survey.
+   COLOUR and TYPE: C-HAWQ navy band, sky for figures, green for seagrass; Jost + Source Sans 3.
+   LAYOUT: navy finding band with key figures, then map + side panel, then charts, stats, oysters, caveats. */
+:root{color-scheme:light dark;
+--navy:#1f396d;--navy9:#142749;--sky:#48c5e3;--sky9:#1d7c94;--green:#3f886c;--green3:#a4cfbc;--loss:#b4331f;--amber:#d98e1a;
+--bg:light-dark(#ffffff,#0e1a33);--bg2:light-dark(#f7f8fb,#142749);--ink:light-dark(#152545,#eef2f9);--muted:light-dark(#3c4a66,#9aaacb);
+--line:light-dark(#d9dde6,#2a4a86);--water:light-dark(#ebf8fc,#10223f);--landc:light-dark(#e3e6ec,#24314d);--head:light-dark(#1f396d,#ffffff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.55 'Source Sans 3',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Jost,'Century Gothic',sans-serif;line-height:1.08;margin:0 0 .4em;text-wrap:balance}
+h2{font-size:clamp(28px,3vw,40px);font-weight:800;color:var(--head)}h3{font-size:22px;font-weight:700;color:var(--head)}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--navy);color:#fff}.hero h1{font-size:clamp(32px,4.2vw,52px);font-weight:800;max-width:24ch;color:#fff}
+.hero p{color:#d7dfee;max-width:70ch;margin:.2em 0 0}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:22px;font:600 16px Jost,sans-serif;color:#d7dfee}.brand img{width:44px;height:44px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:2px;margin-top:28px;background:#2a4a86}
+.kpi{background:var(--navy9);padding:18px 20px}.kpi b{display:block;font:800 clamp(30px,3.4vw,42px)/1 Jost,sans-serif;color:var(--sky);font-variant-numeric:tabular-nums}
+.kpi span{color:#d7dfee;font-size:16px}
+.mapgrid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px}
+@media(max-width:900px){.mapgrid{grid-template-columns:minmax(0,1fr)}}
+#map{height:min(78vh,720px);min-height:420px;background:var(--water);border:1px solid var(--line);border-radius:6px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.tabs button,.seg button,.mode button{font:600 16px 'Source Sans 3',sans-serif;min-height:44px;padding:0 16px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px;cursor:pointer}
+.tabs button[aria-pressed=true],.seg button[aria-pressed=true],.mode button[aria-pressed=true]{background:var(--navy);color:#fff;border-color:var(--navy)}
+button:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:20px}
+.panel p{margin:.4em 0;font-size:17px}
+.legend{list-style:none;padding:0;margin:12px 0 0}.legend li{display:flex;align-items:center;gap:10px;font-size:16px;padding:3px 0}
+.legend i{width:22px;height:16px;border-radius:2px;flex:none;border:1px solid rgba(0,0,0,.15)}
+.legend em{margin-left:auto;font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted)}
+.status{font-size:16px;color:var(--muted);margin:6px 0 0}
+.alt{background:var(--bg2)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:32px}
+.bars .row{display:grid;grid-template-columns:56px minmax(0,1fr) 92px;align-items:center;gap:10px;margin:8px 0;font-variant-numeric:tabular-nums}
+.bars .trk{display:flex;height:28px;background:var(--line);border-radius:3px;overflow:hidden}
+.bars .row>span:last-child{text-align:right;white-space:nowrap}
+.div .row{grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) 84px}
+.div .l{display:flex;justify-content:flex-end;height:26px}.div .r{display:flex;height:26px}
+.div .l i{background:var(--loss);border-radius:3px 0 0 3px}.div .r i{background:var(--green);border-radius:0 3px 3px 0}
+.key{display:flex;flex-wrap:wrap;gap:16px;font-size:16px;color:var(--muted);margin-top:6px}.key i{display:inline-block;width:14px;height:14px;border-radius:2px;margin-right:6px;vertical-align:-2px}
+table{border-collapse:collapse;width:100%;font-size:16px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{font-family:Jost,sans-serif;font-weight:700;color:var(--head)}
+.scroll{overflow-x:auto}
+.note{font-size:16px;color:var(--muted)}
+ol.cav{padding-left:1.2em}ol.cav li{margin:.4em 0}
+.tip{font-size:16px;line-height:1.4}.tip b{font-family:Jost,sans-serif;color:#1f396d}
+/* Minimal Leaflet layout rules (Leaflet's own CSS file is blocked inside Claude artifacts, so the essentials live here). */
+.leaflet-pane,.leaflet-pane>svg,.leaflet-pane>canvas,.leaflet-layer,.leaflet-zoom-box{position:absolute;left:0;top:0}
+.leaflet-container{overflow:hidden;position:relative;outline:0;-webkit-tap-highlight-color:transparent;font:16px 'Source Sans 3',sans-serif}
+.leaflet-pane{z-index:400}.leaflet-overlay-pane{z-index:400}.leaflet-popup-pane{z-index:700}.leaflet-map-pane canvas{z-index:100}
+.leaflet-top,.leaflet-bottom{position:absolute;z-index:1000;pointer-events:none}.leaflet-top{top:0}.leaflet-right{right:0}.leaflet-bottom{bottom:0}.leaflet-left{left:0}
+.leaflet-control{position:relative;z-index:800;pointer-events:auto;float:left;clear:both;margin:10px}
+.leaflet-right .leaflet-control{float:right}
+.leaflet-bar{box-shadow:0 1px 4px rgba(20,39,73,.3);border-radius:4px;overflow:hidden}
+.leaflet-bar a{display:block;width:40px;height:40px;line-height:40px;text-align:center;background:#fff;color:#1f396d;text-decoration:none;font:700 22px Jost,sans-serif;border-bottom:1px solid #d9dde6}
+.leaflet-control-scale-line{border:2px solid #3c4a66;border-top:none;padding:0 5px;background:rgba(255,255,255,.85);font-size:14px;color:#152545;margin-top:4px}
+.leaflet-interactive{cursor:pointer}.leaflet-grab{cursor:grab}.leaflet-dragging .leaflet-grab{cursor:grabbing}
+.leaflet-popup{position:absolute;margin-bottom:20px}.leaflet-popup-content-wrapper{background:#fff;color:#152545;border-radius:6px;box-shadow:0 3px 14px rgba(20,39,73,.35)}
+.leaflet-popup-content{margin:12px 16px;min-width:180px}.leaflet-popup-tip-container{width:40px;height:20px;position:absolute;left:50%;margin-left:-20px;overflow:hidden;pointer-events:none}
+.leaflet-popup-tip{width:17px;height:17px;margin:-10px auto 0;transform:rotate(45deg);background:#fff}
+.leaflet-popup-close-button{position:absolute;top:2px;right:4px;width:28px;height:28px;font:20px/28px sans-serif;color:#65728c;text-decoration:none;text-align:center}
+.compass{background:rgba(255,255,255,.85);border-radius:4px;padding:4px 8px;font:700 16px Jost,sans-serif;color:#1f396d}
+
+.mode{display:flex;gap:0;margin:4px 0 12px;border:1px solid var(--line);border-radius:4px;overflow:hidden;width:max-content;max-width:100%}
+.mode button{border:0;border-radius:0;margin:0}
+.seglabel{font:700 16px Jost,sans-serif;color:var(--head);margin:10px 0 0}
+#gridtab td:first-child,#gridtab th:first-child{white-space:nowrap}
+.swipe{position:absolute;top:0;bottom:0;width:0;z-index:650;pointer-events:none}
+.swipe::before{content:"";position:absolute;top:0;bottom:0;left:-2px;width:4px;background:#fff;box-shadow:0 0 0 1px rgba(20,39,73,.45)}
+.swipe button{position:absolute;top:50%;left:-24px;width:48px;height:48px;margin-top:-24px;border-radius:50%;border:2px solid #fff;background:#1f396d;color:#fff;font:700 20px Jost,sans-serif;cursor:ew-resize;pointer-events:auto;touch-action:none;box-shadow:0 2px 8px rgba(20,39,73,.4)}
+.swtag{position:absolute;top:12px;z-index:640;background:#1f396d;color:#fff;font:700 16px Jost,sans-serif;padding:4px 10px;border-radius:4px;pointer-events:none}
+.swtag.l{left:62px}.swtag.r{right:62px}
+.cmp{width:100%;margin-top:10px}.cmp td,.cmp th{padding:6px 4px}
