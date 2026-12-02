@@ -295,6 +295,28 @@ def export_web(d, cfg, years, crs, study, webdir):
           "trend": d["trend"].replace({np.nan: ""}).to_dict("records"), "grid": d["gridtests"].to_dict("records"),
           "oysters": d["oy_tab"].to_dict("records"), "trans": d["trans"].to_dict("records"),
           "bounds": list(gpd.GeoSeries([study], crs=crs).to_crs(4326).total_bounds)}
+    m = d.get("mg")
+    if m:
+        lab = dict(zip(m["areas"].YEAR, m["areas"].LABEL))
+        mlay = {
+            "mangrove": to_fc(gpd.GeoDataFrame([{"year": y, "label": lab[y], "ac": acres(m["mg"][y]), "geometry": polyonly(m["mg"][y])}
+                                                for y in m["years"] if polyonly(m["mg"][y])], crs=crs), 3, ("year", "label", "ac")),
+            # Stable areas are left out of the web file (the map draws them from mangrove.json) to keep downloads small.
+            "mchange": to_fc(m["change_gdf"][m["change_gdf"].CHANGE != "Stable"].rename(columns={"PERIOD": "p", "CHANGE": "c", "ACRES": "ac"}), 3, ("p", "c", "ac")),
+            "mpersist": to_fc(m["persist"].rename(columns={"YEARS_PRESENT": "n", "ACRES": "ac"}), 6, ("n", "ac"))}
+        if m["cond"]:
+            cg_ = m["cond"]["gdf"]
+            mlay["mcond"] = to_fc(cg_[cg_.CONDITION != "Little change"].rename(columns={"COMPARISON": "p", "CONDITION": "c", "ACRES": "ac"}), 8, ("p", "c", "ac"))
+        for k, v in mlay.items():
+            with open(os.path.join(webdir, k + ".json"), "w") as f:
+                json.dump(v, f, separators=(",", ":"))
+            print(f"  data/{k}.json  {len(v['features'])} features")
+        st["mangroves"] = {
+            "areas": m["areas"].to_dict("records"), "change": m["change"].replace({np.nan: None}).to_dict("records"),
+            "context": m["context"].to_dict("records"), "persist": m["persist"].drop(columns="geometry").to_dict("records"),
+            "trend": m["trend"].replace({np.nan: ""}).to_dict("records"),
+            "ndvi": m["cond"]["timeseries"].to_dict("records") if m["cond"] else [],
+            "condition": m["cond"]["classes"].replace({np.nan: None}).to_dict("records") if m["cond"] else []}
     with open(os.path.join(webdir, "stats.json"), "w") as f:
         json.dump(st, f, default=float)
 
@@ -317,23 +339,28 @@ def main():
     out = Out(gdb)
     years = sorted(s["year"] for s in cfg["seagrass"])
 
-    print("1/6 Study area and harmonized seagrass layers")
+    print("1/7 Study area and harmonized seagrass layers")
     study = study_area(cfg, raw, crs)
     clipped, xwalk = harmonize(cfg, raw, crs, study, out)
     areas = pd.concat([d.assign(A=d.area / ACRE).groupby("HABITAT_DE").agg(ACRES=("A", "sum"), N_POLYS=("A", "size")).reset_index().assign(YEAR=y)
                        for y, d in clipped.items()])[["YEAR", "HABITAT_DE", "ACRES", "N_POLYS"]]
-    print("2/6 Gain, loss and transitions")
+    print("2/7 Gain, loss and transitions")
     cls = seagrass_classes(cfg, clipped, study)
     chg, trans, cg = change(cls, years, crs, out)
-    print("3/6 Persistence")
+    print("3/7 Persistence")
     pg = persistence(cls, years, study, crs, out)
-    print("4/6 Trend tests and grid")
+    print("4/7 Trend tests and grid")
     trend, gridtests, grid = trend_tests(cls, years, study, cfg, crs, out)
-    print("5/6 Oysters")
+    print("5/7 Oysters")
     oy_tab, oy_gdf, oy_under = oysters(cfg, raw, study, clipped, crs, out)
+    md = None
+    if cfg.get("mangroves"):
+        print("6/7 Mangroves (SFWMD land cover extent + Sentinel-2 condition)")
+        import mangroves
+        md = mangroves.run(cfg, raw, crs, study, out)
     d = dict(clipped=clipped, cls=cls, areas=areas, change=chg, trans=trans, change_gdf=cg, persist=pg, trend=trend,
-             gridtests=gridtests, grid=grid, oy_tab=oy_tab, oy_gdf=oy_gdf, oy_under=oy_under, xwalk=xwalk)
-    print("6/6 Web data and workbook")
+             gridtests=gridtests, grid=grid, oy_tab=oy_tab, oy_gdf=oy_gdf, oy_under=oy_under, xwalk=xwalk, mg=md)
+    print("7/7 Web data and workbook")
     export_web(d, cfg, years, crs, study, os.path.normpath(os.path.join(HERE, o["web_data_dir"])))
     if not a.skip_xlsx:
         from workbook import write_workbook

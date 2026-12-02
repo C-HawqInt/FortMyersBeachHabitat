@@ -15,11 +15,14 @@ const OY = {'Mapped both years':'#1f396d', '1999 only':'#b4331f', '2021 only':'#
 
 const D = {};
 let YEARS = [], PERIODS = [];
-const st = {mode:'year', view:'single', year:null, left:null, right:null, period:null, frac:0.5};
+const st = {mode:'year', view:'single', year:null, left:null, right:null, period:null, frac:0.5,
+  mview:'single', myear:null, mleft:null, mright:null, mperiod:null, mcmp:null};
+let MYEARS = [], MPERIODS = [], MCMPS = [];
 const files = ['stats','land','sav','change','persist','grid','oyster'];
 let done = 0;
 const load = f => fetch('data/' + f + '.json').then(r => { if (!r.ok) throw new Error(f); return r.json(); })
   .then(j => { D[f] = j; $('#status').textContent = 'Loading map layers… ' + (++done) + ' of ' + files.length; });
+const ensure = names => Promise.all(names.filter(n => !D[n]).map(n => fetch('data/' + n + '.json').then(r => { if (!r.ok) throw new Error(n); return r.json(); }).then(j => { D[n] = j; })));
 Promise.all(files.map(load)).then(init).catch(e => {
   $('#status').textContent = 'A map layer did not load (' + e.message + '). Refresh the page to try again.';
 });
@@ -71,12 +74,62 @@ function init() {
     ['1999 beds with a 2021 bed within 10 m', fmt(oy['1999 beds with a 2021 bed within 10 m']) + '%']];
   $('#oytab tbody').innerHTML = rows.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
 
+  if (S.mangroves) initMangroves(S.mangroves);
   buildMap(S);
   $('#status').textContent = 'Drag to pan, scroll or use + and − to zoom, and select an area for its details.';
 }
 
+
+/* ---------- mangrove summary ---------- */
+function initMangroves(M) {
+  MYEARS = M.areas.map(r => +r.YEAR);
+  MPERIODS = M.change.map(r => r.PERIOD);
+  MCMPS = [...new Set(M.condition.map(r => r.COMPARISON))];
+  st.myear = MYEARS[MYEARS.length - 1]; st.mleft = MYEARS[MYEARS.length - 2]; st.mright = st.myear;
+  st.mperiod = MPERIODS[MPERIODS.length - 2]; st.mcmp = MCMPS[0];
+  const lab = Object.fromEntries(M.areas.map(r => [r.YEAR, r.LABEL]));
+  D.mlab = lab;
+  const cls = (cmp, c) => (M.condition.find(r => r.COMPARISON === cmp && r.CLASS === c) || {PCT_OF_FOOTPRINT:0, ACRES:0});
+  const first = MCMPS[0], last = MCMPS[MCMPS.length - 1];
+  const hit = cls(first, 'Severe decline').PCT_OF_FOOTPRINT + cls(first, 'Moderate decline').PCT_OF_FOOTPRINT;
+  const still = cls(last, 'Severe decline').PCT_OF_FOOTPRINT + cls(last, 'Moderate decline').PCT_OF_FOOTPRINT;
+  const a0 = M.areas.find(r => r.YEAR == 1999) || M.areas[0], a1 = M.areas[M.areas.length - 1];
+  const nd = Object.fromEntries(M.ndvi.map(r => [r.YEAR, r]));
+  const [pre, post] = first.split('-'), lastYr = last.split('-')[1];
+  $('#mhead').textContent = `Mangrove area held steady; the canopy took the storm damage and is recovering`;
+  $('#mlead').textContent = `Mapped mangroves covered ${fmt(a0.ACRES)} acres in ${a0.LABEL} and ${fmt(a1.ACRES)} acres in ${a1.YEAR}. After Hurricane Ian, ${fmt(hit)}% of that canopy lost greenness between the ${pre} and ${post} dry seasons. By ${lastYr}, ${fmt(still)}% remained below its pre-storm greenness, which marks the stands worth checking in the field.`;
+  document.querySelector('#kpis').insertAdjacentHTML('beforeend', `<div class="kpi"><b>${esc(fmt(hit))}%</b><span>of mangrove canopy browned after Ian; ${esc(fmt(still))}% still below normal in ${esc(lastYr)}</span></div>`);
+  $('#condtab tbody').innerHTML = MCMPS.map(c => `<tr><td>${esc(c.split('-')[1])} dry season</td><td>${fmt(cls(c, 'Severe decline').PCT_OF_FOOTPRINT, 1)}% (${fmt(cls(c, 'Severe decline').ACRES)} ac)</td><td>${fmt(cls(c, 'Moderate decline').PCT_OF_FOOTPRINT, 1)}% (${fmt(cls(c, 'Moderate decline').ACRES)} ac)</td><td>${fmt(cls(c, 'Little change').PCT_OF_FOOTPRINT + cls(c, 'Greener').PCT_OF_FOOTPRINT, 1)}%</td></tr>`).join('');
+  const mn = Math.min(...M.areas.map(r => r.ACRES)) * 0.97, mx = Math.max(...M.areas.map(r => r.ACRES));
+  $('#mbars').innerHTML = M.areas.map(r => `<div class="row"><span>${r.YEAR}</span><div class="trk" title="${esc(r.LABEL)}: ${fmt(r.ACRES)} acres"><i style="width:${(r.ACRES - mn) / (mx - mn) * 100}%;background:#255241"></i></div><span>${fmt(r.ACRES)} ac</span></div>`).join('') +
+    `<p class="note">Bars start at ${fmt(mn)} acres so year-to-year differences are visible.</p>`;
+  // NDVI line chart
+  const fig = $('#ndvifig'); fig.innerHTML = '<svg></svg><div class="ftip" hidden></div>';
+  const sv = fig.querySelector('svg'), tipEl = fig.querySelector('.ftip');
+  const draw = () => {
+    const W = sv.clientWidth, H = sv.clientHeight, m = {l:44, r:24, t:16, b:34};
+    const ys = M.ndvi.map(r => r.YEAR), lo = Math.min(...M.ndvi.map(r => r.P25)) - 0.03, hi = Math.max(...M.ndvi.map(r => r.P75)) + 0.02;
+    const x = y => m.l + (y - ys[0]) / (ys[ys.length - 1] - ys[0]) * (W - m.l - m.r), yv = v => m.t + (hi - v) / (hi - lo) * (H - m.t - m.b);
+    const band = M.ndvi.map(r => `${x(r.YEAR)},${yv(r.P75)}`).join(' ') + ' ' + M.ndvi.slice().reverse().map(r => `${x(r.YEAR)},${yv(r.P25)}`).join(' ');
+    const ticks = [lo, (lo + hi) / 2, hi].map(v => Math.round(v * 100) / 100);
+    const storms = [[2022.75, 'Ian'], [2024.75, 'Helene, Milton']].filter(([y]) => y > ys[0] && y < ys[ys.length - 1]);
+    const narrow = W < 520;
+    sv.innerHTML = ticks.map(t => `<line x1="${m.l}" x2="${W - m.r}" y1="${yv(t)}" y2="${yv(t)}" stroke="currentColor" opacity=".12"/><text x="${m.l - 6}" y="${yv(t) + 5}" text-anchor="end">${t.toFixed(2)}</text>`).join('') +
+      storms.map(([y, n]) => `<line x1="${x(y)}" x2="${x(y)}" y1="${m.t}" y2="${H - m.b}" stroke="#b4331f" stroke-dasharray="4 4"/><text x="${x(y) - 5}" y="${H - m.b - 8}" text-anchor="end" style="fill:#b4331f">${narrow && n.includes(',') ? 'Helene' : n}</text>`).join('') +
+      `<polygon points="${band}" fill="#a4cfbc" opacity=".55"/><polyline points="${M.ndvi.map(r => `${x(r.YEAR)},${yv(r.MEDIAN_NDVI)}`).join(' ')}" fill="none" stroke="#255241" stroke-width="3"/>` +
+      M.ndvi.map(r => `<circle cx="${x(r.YEAR)}" cy="${yv(r.MEDIAN_NDVI)}" r="5" fill="#255241" data-y="${r.YEAR}"/>`).join('') +
+      ys.filter((y, i) => !narrow || i % 3 === 0 || i === ys.length - 1).map(y => `<text x="${x(y)}" y="${H - 10}" text-anchor="middle">${y}</text>`).join('');
+    sv.querySelectorAll('circle').forEach(c => {
+      const r = nd[c.dataset.y];
+      const show = () => { tipEl.hidden = false; tipEl.textContent = `${r.YEAR}: median NDVI ${r.MEDIAN_NDVI.toFixed(3)}`; tipEl.style.left = c.getAttribute('cx') + 'px'; tipEl.style.top = c.getAttribute('cy') + 'px'; };
+      c.addEventListener('mouseenter', show); c.addEventListener('click', show); c.addEventListener('mouseleave', () => tipEl.hidden = true);
+    });
+  };
+  const ro = new ResizeObserver(draw); ro.observe(sv);
+}
+
 /* ---------- map ---------- */
-let map, lay, layL, layR, rendL, rendR, divider, tagL, tagR;
+let map, lay, layL, layR, layB, rendL, rendR, divider, tagL, tagR;
 function home() { const b = D.stats.bounds; map.fitBounds([[b[1], b[0]], [b[3], b[2]]]); }
 function buildMap() {
   map = L.map('map', {preferCanvas:true, zoomAnimation:false, markerZoomAnimation:false, fadeAnimation:false,
@@ -123,7 +176,7 @@ function buildMap() {
   render(false);
 }
 function clip() {
-  const on = st.mode === 'year' && st.view === 'swipe';
+  const on = (st.mode === 'year' && st.view === 'swipe') || (st.mode === 'myear' && st.mview === 'swipe');
   divider.style.display = tagL.style.display = tagR.style.display = on ? '' : 'none';
   if (!on) return;
   const size = map.getSize(), nw = map.containerPointToLayerPoint([0, 0]), se = map.containerPointToLayerPoint(size);
@@ -147,8 +200,22 @@ const savStyle = f => ({fillColor:C[f.properties.cls], fillOpacity:.9, color:C[f
 const savTip = p => pop(p.cls + ' seagrass, ' + p.year, [fmt(p.ac) + ' acres in the study area']);
 const acOf = (fc, cls) => (fc.features.find(f => f.properties.cls === cls) || {properties:{ac:0}}).properties.ac;
 
+const MFILES = {myear:['mangrove'], mchange:['mangrove', 'mchange'], mcond:['mangrove', 'mcond'], mpersist:['mpersist']};
+const HINT = 'Drag to pan, scroll or use + and − to zoom, and select an area for its details.';
+const MC = {Gain:'#3f886c', Loss:'#b4331f', 'Severe decline':'#b4331f', 'Moderate decline':'#d98e1a', 'Greener':'#48c5e3'};
+const MANG = '#255241', MANG_BASE = '#a4cfbc';
+const mangYear = y => ({type:'FeatureCollection', features: D.mangrove.features.filter(f => f.properties.year == y)});
+const mangStyle = () => ({fillColor:MANG, fillOpacity:.85, color:MANG, weight:.4});
+const mangTip = p => pop('Mangroves, ' + p.label, [fmt(p.ac) + ' acres mapped in the study area']);
 function render(refit) {
-  [lay, layL, layR].forEach(l => l && map.removeLayer(l)); lay = layL = layR = null;
+  const need = MFILES[st.mode];
+  if (need && need.some(n => !D[n])) {
+    $('#status').textContent = 'Loading mangrove layers…';
+    ensure(need).then(() => { $('#status').textContent = HINT; render(refit); })
+      .catch(e => { $('#status').textContent = 'A mangrove layer did not load (' + e.message + '). Refresh the page to try again.'; });
+    return;
+  }
+  [lay, layL, layR, layB].forEach(l => l && map.removeLayer(l)); lay = layL = layR = layB = null;
   const S = D.stats, ctl = $('#seg'), ctl2 = $('#seg2');
   ctl.innerHTML = ''; ctl2.innerHTML = ''; $('#legend').innerHTML = '';
   let fc, style, tip;
@@ -201,6 +268,63 @@ function render(refit) {
     tip = p => pop(p.t, [YEARS.map(y => y + ': ' + fmt(p['COVER_' + y]) + '%').join(' · '), `Change ${YEARS[0]} to ${YEARS[YEARS.length - 1]}: ${sgn(p.net)} points`]);
     const cnt = c => D.grid.features.filter(f => f.properties.t === c).length;
     legend(Object.keys(TR).map(c => [TR[c], c, cnt(c) + ' squares']));
+  } else if (st.mode === 'myear') {
+    const M = D.stats.mangroves, area = y => M.areas.find(r => r.YEAR == y).ACRES, lab = y => D.mlab[y];
+    ctl.innerHTML = `<div class="mode" role="group" aria-label="Map type"><button type="button" data-v="single" aria-pressed="${st.mview === 'single'}">One year</button><button type="button" data-v="swipe" aria-pressed="${st.mview === 'swipe'}">Swipe to compare</button></div><div id="segA"></div><div id="segB"></div>`;
+    ctl.querySelectorAll('.mode button').forEach(b => b.addEventListener('click', () => { st.mview = b.dataset.v; render(false); }));
+    if (st.mview === 'single') {
+      $('#ptitle').textContent = 'Mangroves, ' + lab(st.myear);
+      seg($('#segA'), MYEARS, st.myear, v => st.myear = +v);
+      $('#pdesc').textContent = 'Mangrove swamp as mapped in each South Florida Water Management District land cover edition. Mangroves line the Estero Bay shoreline, the bay islands and the back side of Estero Island.';
+      fc = mangYear(st.myear); style = mangStyle; tip = mangTip;
+      legend([[MANG, 'Mangrove swamp', fmt(area(st.myear)) + ' ac']]);
+    } else {
+      $('#ptitle').textContent = `Compare ${st.mleft} and ${st.mright}`;
+      seg($('#segA'), MYEARS, st.mleft, v => st.mleft = +v, 'Left side');
+      seg($('#segB'), MYEARS, st.mright, v => st.mright = +v, 'Right side');
+      const a = area(st.mleft), b = area(st.mright);
+      $('#pdesc').textContent = `Drag the round handle across the map to wipe between editions. Mapped mangroves went from ${fmt(a)} acres (${lab(st.mleft)}) to ${fmt(b)} acres (${lab(st.mright)}), ${sgn(b - a)} acres. Mangrove change is slow and mostly along edges, so zoom in to see it.`;
+      layL = L.geoJSON(mangYear(st.mleft), {style:mangStyle, renderer:rendL, pane:'swL'}).bindPopup(l => mangTip(l.feature.properties)).addTo(map);
+      layR = L.geoJSON(mangYear(st.mright), {style:mangStyle, renderer:rendR, pane:'swR'}).bindPopup(l => mangTip(l.feature.properties)).addTo(map);
+      tagL.textContent = '◀ ' + st.mleft; tagR.textContent = st.mright + ' ▶';
+      legend([[MANG, 'Mangrove swamp']]);
+      if (refit) home();
+      clip(); return;
+    }
+  } else if (st.mode === 'mchange') {
+    const M = D.stats.mangroves, r = M.change.find(x => x.PERIOD === st.mperiod);
+    $('#ptitle').textContent = `Mangrove gain and loss, ${r.FROM_LABEL.split(' ')[0]} to ${r.TO_LABEL.split(' ')[0]}`;
+    seg(ctl, MPERIODS, st.mperiod, v => st.mperiod = v);
+    const ctx = M.context.filter(c => c.PERIOD === st.mperiod && c.DIRECTION.startsWith('Loss')).sort((a, b) => b.ACRES - a.ACRES).slice(0, 2);
+    $('#pdesc').textContent = `${fmt(r.GAIN_AC, 1)} acres gained and ${fmt(r.LOSS_AC, 1)} acres lost (net ${sgn(r.NET_AC)} acres); ${fmt(r.PCT_OF_START_RETAINED, 1)}% of the starting mangroves were still mapped.` +
+      (ctx.length ? ` Lost mangrove is now mapped mostly as ${ctx.map(c => c.CLASS.toLowerCase() + ' (' + fmt(c.ACRES, 1) + ' ac)').join(' and ')}.` : '') +
+      (st.mperiod.startsWith('1995') ? ' The 1995 map was drawn at a coarser scale, so much of this change is edges not lining up.' : '');
+    const y0 = +st.mperiod.split('-')[0];
+    layB = L.geoJSON(mangYear(y0), {interactive:false, style:{fillColor:MANG_BASE, fillOpacity:.7, color:MANG_BASE, weight:.3}}).addTo(map);
+    fc = {type:'FeatureCollection', features: D.mchange.features.filter(f => f.properties.p === st.mperiod)};
+    style = f => ({fillColor:MC[f.properties.c], fillOpacity:.95, color:MC[f.properties.c], weight:.5});
+    tip = p => pop('Mangrove ' + p.c.toLowerCase(), [p.p.replace('-', ' to '), fmt(p.ac, 1) + ' acres in this class']);
+    legend([[MC.Gain, 'Gained', fmt(r.GAIN_AC, 1) + ' ac'], [MC.Loss, 'Lost', fmt(r.LOSS_AC, 1) + ' ac'], [MANG_BASE, 'Mangroves at start', fmt(r.START_AC) + ' ac']]);
+  } else if (st.mode === 'mcond') {
+    const M = D.stats.mangroves, get = (c) => M.condition.find(r => r.COMPARISON === st.mcmp && r.CLASS === c) || {ACRES:0, PCT_OF_FOOTPRINT:0};
+    const [pre, post] = st.mcmp.split('-');
+    $('#ptitle').textContent = `Canopy greenness, ${post} compared with ${pre}`;
+    seg(ctl, MCMPS, st.mcmp, v => st.mcmp = v);
+    $('#pdesc').textContent = `Change in satellite greenness (NDVI) between the ${pre} dry season, before Hurricane Ian, and the ${post} dry season, inside the pre-storm mangrove footprint. ` +
+      (post === '2023' ? 'This shows the first season after Ian.' : 'Orange and red areas had not regained their pre-storm greenness; these are the stands worth checking in the field.');
+    layB = L.geoJSON(mangYear(MYEARS.filter(y => y <= +pre).pop()), {interactive:false, style:{fillColor:MANG_BASE, fillOpacity:.6, color:MANG_BASE, weight:.3}}).addTo(map);
+    fc = {type:'FeatureCollection', features: D.mcond.features.filter(f => f.properties.p === st.mcmp)};
+    style = f => ({fillColor:MC[f.properties.c], fillOpacity:.95, color:MC[f.properties.c], weight:.6});
+    tip = p => pop(p.c, [`NDVI change, ${pre} to ${post}`, fmt(p.ac) + ' acres in this class']);
+    legend([[MC['Severe decline'], 'Severe decline (0.20 or more)', fmt(get('Severe decline').ACRES) + ' ac'], [MC['Moderate decline'], 'Moderate decline (0.10–0.20)', fmt(get('Moderate decline').ACRES) + ' ac'],
+      [MANG_BASE, 'Little change', fmt(get('Little change').ACRES) + ' ac'], [MC.Greener, 'Greener', fmt(get('Greener').ACRES) + ' ac']]);
+  } else if (st.mode === 'mpersist') {
+    const n = MYEARS.length;
+    $('#ptitle').textContent = 'How many mangrove maps show mangroves';
+    $('#pdesc').textContent = `Out of ${n} land cover editions. The darkest areas were mapped as mangrove every time; pale edges come and go between editions, often because boundaries were redrawn rather than because trees changed.`;
+    fc = D.mpersist; style = f => ({fillColor:PER[Math.min(PER.length - 1, Math.round((f.properties.n - 1) / (n - 1) * (PER.length - 1)))], fillOpacity:.95, color:'transparent', weight:0});
+    tip = p => pop(`Mangroves in ${p.n} of ${n} maps`, [fmt(p.ac) + ' acres in this class']);
+    legend(D.mpersist.features.map(f => [style(f).fillColor, f.properties.n + ' of ' + n + ' maps', fmt(f.properties.ac) + ' ac']));
   } else {
     $('#ptitle').textContent = 'Oyster reef, 1999 and 2021';
     $('#pdesc').textContent = 'Beds are small, so zoom in along the mangrove shorelines of Estero Bay. Red marks reef mapped in 1999 that the 2021 survey did not find.';

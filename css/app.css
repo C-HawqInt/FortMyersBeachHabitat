@@ -77,3 +77,12 @@ ol.cav{padding-left:1.2em}ol.cav li{margin:.4em 0}
 .swtag{position:absolute;top:12px;z-index:640;background:#1f396d;color:#fff;font:700 16px Jost,sans-serif;padding:4px 10px;border-radius:4px;pointer-events:none}
 .swtag.l{left:62px}.swtag.r{right:62px}
 .cmp{width:100%;margin-top:10px}.cmp td,.cmp th{padding:6px 4px}
+#tabs{display:grid;gap:8px;margin-bottom:14px}#tabs .tabs{margin:0;align-items:center}
+.tglabel{font:700 16px Jost,sans-serif;color:var(--head);min-width:92px}
+@media(max-width:600px){.tglabel{width:100%}}
+.lead{font-size:20px;max-width:70ch;color:var(--muted)}
+#ndvifig{min-height:300px}
+.fig text{font:16px 'Source Sans 3',sans-serif;fill:var(--muted)}
+.ftip{position:absolute;pointer-events:none;background:#1f396d;color:#fff;padding:6px 10px;border-radius:4px;font-size:15px;white-space:nowrap;transform:translate(-50%,-110%)}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;color:var(--ink)}
+#condtab td{white-space:nowrap}
