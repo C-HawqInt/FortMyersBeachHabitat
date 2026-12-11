@@ -1,6 +1,6 @@
 {
   "_readme": "Paths are relative to raw_dir. Set raw_dir to your local GIS_Data folder, or pass --raw on the command line. To add a survey year, add one entry to seagrass and rerun build.py.",
-  "raw_dir": "D:/CHAWQ/FortMyersBeach/GIS_Data",
+  "raw_dir": "E:/CHAWQ/FortMyersBeach/GIS_Data",
   "work_crs": 6439,
   "study_area": {
     "_note": "Rectangle in EPSG:6439 (NAD83(2011) Florida GDL Albers, meters) bounding OysterBeds_FMB and the FWC seagrass clip. Replace with a polygon file by setting path (and optional layer).",
