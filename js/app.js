@@ -213,7 +213,43 @@ function clip() {
   divider.style.left = (size.x * st.frac) + 'px';
 }
 
-const pop = (title, lines) => `<div class="tip"><b>${esc(title)}</b><br>${lines.map(esc).join('<br>')}</div>`;
+/* Area of the single polygon that was clicked. Exact areas ("pa", acres, measured by the pipeline before
+   simplification) are used when the data has them; otherwise the area is computed on the sphere from the
+   simplified web geometry and marked as approximate. */
+let CUR = null;
+const D2R = Math.PI / 180, RE = 6378137;
+const ringArea = c => { let a = 0; for (let i = 0; i < c.length; i++) { const p = c[i], q = c[(i + 1) % c.length]; a += (q[0] - p[0]) * D2R * (2 + Math.sin(p[1] * D2R) + Math.sin(q[1] * D2R)); } return Math.abs(a * RE * RE / 2); };
+const inRing = (x, y, r) => { let o = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) o = !o; } return o; };
+function partArea(f, ll) {
+  const g = f.geometry, parts = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
+  let i = parts.findIndex(p => inRing(ll.lng, ll.lat, p[0]) && !p.slice(1).some(h => inRing(ll.lng, ll.lat, h)));
+  if (i < 0) i = parts.findIndex(p => inRing(ll.lng, ll.lat, p[0]));
+  if (i < 0 && parts.length === 1) i = 0;
+  if (i < 0) {  // clicked on an outline just outside a small polygon: use the nearest one
+    const segD = (px, py, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy); };
+    let best = Infinity;
+    parts.forEach((p, k) => { const r = p[0]; for (let j = 0; j < r.length - 1; j++) { const d = segD(ll.lng, ll.lat, r[j], r[j + 1]); if (d < best) { best = d; i = k; } } });
+  }
+  if (i < 0) return null;
+  const pa = f.properties.pa;
+  if (pa && pa[i] != null) return {ac: pa[i], exact: true};
+  const p = parts[i];
+  return {ac: (ringArea(p[0]) - p.slice(1).reduce((a, h) => a + ringArea(h), 0)) / 4046.8564224, exact: false};
+}
+const fmtArea = a => (a.exact ? '' : '≈ ') + (a.ac >= 1 ? fmt(a.ac, 2) + ' acres' : fmt(a.ac, 2) + ' acres (' + fmt(a.ac * 43560) + ' sq ft)');
+const pop = (title, lines) => {
+  if (CUR) {
+    const line = 'This polygon: ' + fmtArea(CUR);
+    const k = lines.findIndex(l => /acres/.test(l));
+    lines = k < 0 ? [...lines, line] : [...lines.slice(0, k), line, ...lines.slice(k)];
+  }
+  return `<div class="tip"><b>${esc(title)}</b><br>${lines.map(esc).join('<br>')}</div>`;
+};
+const bindTip = (layer, fn) => layer.on('click', e => {
+  CUR = partArea(e.layer.feature, e.latlng);
+  L.popup().setLatLng(e.latlng).setContent(fn(e.layer.feature.properties)).openOn(map);
+  CUR = null;
+});
 function seg(el, items, cur, on, label) {
   el.innerHTML = (label ? `<p class="seglabel">${esc(label)}</p>` : '') + '<div class="seg">' +
     items.map(v => `<button type="button" aria-pressed="${v == cur}" data-v="${esc(v)}">${esc(v)}</button>`).join('') + '</div>';
@@ -224,7 +260,7 @@ function legend(items) {
 }
 const savYear = y => ({type:'FeatureCollection', features: D.sav.features.filter(f => f.properties.year == y)});
 const savStyle = f => ({fillColor:C[f.properties.cls], fillOpacity:.9, color:C[f.properties.cls], weight:.5});
-const savTip = p => pop(p.cls + ' seagrass, ' + p.year, [fmt(p.ac) + ' acres in the study area']);
+const savTip = p => pop(p.cls + ' seagrass, ' + p.year, ['Total for ' + p.year + ': ' + fmt(p.ac) + ' acres in the study area']);
 const acOf = (fc, cls) => (fc.features.find(f => f.properties.cls === cls) || {properties:{ac:0}}).properties.ac;
 
 const MFILES = {myear:['mangrove'], mchange:['mangrove', 'mchange'], mcond:['mangrove', 'mcond'], mpersist:['mpersist']};
@@ -233,7 +269,7 @@ const MC = {Gain:'#3f886c', Loss:'#b4331f', 'Severe decline':'#b4331f', 'Moderat
 const MANG = '#255241', MANG_BASE = '#a4cfbc';
 const mangYear = y => ({type:'FeatureCollection', features: D.mangrove.features.filter(f => f.properties.year == y)});
 const mangStyle = () => ({fillColor:MANG, fillOpacity:.85, color:MANG, weight:.4});
-const mangTip = p => pop('Mangroves, ' + p.label, [fmt(p.ac) + ' acres mapped in the study area']);
+const mangTip = p => pop('Mangroves, ' + p.label, ['Total for ' + p.label + ': ' + fmt(p.ac) + ' acres in the study area']);
 function render(refit) {
   const need = MFILES[st.mode];
   if (need && need.some(n => !D[n])) {
@@ -262,8 +298,8 @@ function render(refit) {
       const a = D.sg(st.left), b = D.sg(st.right);
       $('#pdesc').textContent = `Drag the round handle across the map to wipe between surveys, as with the Swipe tool in ArcGIS Pro. Total seagrass went from ${fmt(a)} acres in ${st.left} to ${fmt(b)} acres in ${st.right} (${sgn(b - a)} acres).`;
       const fa = savYear(st.left), fb = savYear(st.right);
-      layL = L.geoJSON(fa, {style:savStyle, renderer:rendL, pane:'swL'}).bindPopup(l => savTip(l.feature.properties)).addTo(map);
-      layR = L.geoJSON(fb, {style:savStyle, renderer:rendR, pane:'swR'}).bindPopup(l => savTip(l.feature.properties)).addTo(map);
+      layL = bindTip(L.geoJSON(fa, {style:savStyle, renderer:rendL, pane:'swL'}), savTip).addTo(map);
+      layR = bindTip(L.geoJSON(fb, {style:savStyle, renderer:rendR, pane:'swR'}), savTip).addTo(map);
       tagL.textContent = '◀ ' + st.left; tagR.textContent = st.right + ' ▶';
       legend([[C.Continuous, 'Continuous'], [C.Patchy, 'Patchy']]);
       ctl2.innerHTML = `<table class="cmp"><thead><tr><th>Acres</th><th>${st.left}</th><th>${st.right}</th><th>Change</th></tr></thead><tbody>` +
@@ -279,14 +315,14 @@ function render(refit) {
     $('#pdesc').textContent = `${fmt(r.GAIN_AC)} acres gained and ${fmt(r.LOSS_AC)} acres lost, for a net change of ${sgn(r.NET_AC)} acres (${r.NET_PCT > 0 ? '+' : ''}${fmt(r.NET_PCT, 1)}%). ${fmt(r.PCT_OF_START_RETAINED)}% of the starting seagrass was still mapped at the end.`;
     fc = {type:'FeatureCollection', features: D.change.features.filter(f => f.properties.p === st.period)};
     style = f => ({fillColor:C[f.properties.c], fillOpacity: f.properties.c === 'Stable' ? .55 : .9, color:C[f.properties.c], weight:.4});
-    tip = p => pop(p.c, [p.p.replace('-', ' to '), fmt(p.ac) + ' acres in this class']);
+    tip = p => pop(p.c, [p.p.replace('-', ' to '), fmt(p.ac) + ' acres of this class in the study area']);
     const sum = c => fc.features.filter(f => f.properties.c === c).reduce((a, f) => a + f.properties.ac, 0);
     legend(['Gain', 'Loss', 'Stable', 'Thinned (Continuous to Patchy)', 'Thickened (Patchy to Continuous)'].map(c => [C[c], c, fmt(sum(c)) + ' ac']));
   } else if (st.mode === 'persist') {
     $('#ptitle').textContent = 'How many surveys found seagrass';
     $('#pdesc').textContent = `Darker green marks the most reliable beds: seagrass mapped in every survey from ${YEARS[0]} to ${YEARS[YEARS.length - 1]}. These are the best candidates for protection, while beds seen only once or twice are the most changeable.`;
     fc = D.persist; style = f => ({fillColor:PER[f.properties.n - 1], fillOpacity:.95, color:PER[f.properties.n - 1], weight:.4});
-    tip = p => pop(`Seagrass in ${p.n} of ${YEARS.length} surveys`, [fmt(p.ac) + ' acres in this class']);
+    tip = p => pop(`Seagrass in ${p.n} of ${YEARS.length} surveys`, [fmt(p.ac) + ' acres of this class in the study area']);
     legend(D.persist.features.map(f => [PER[f.properties.n - 1], f.properties.n + (f.properties.n > 1 ? ' surveys' : ' survey'), fmt(f.properties.ac) + ' ac']));
   } else if (st.mode === 'grid') {
     $('#ptitle').textContent = 'Seagrass trend by 250 m square';
@@ -311,8 +347,8 @@ function render(refit) {
       seg($('#segB'), MYEARS, st.mright, v => st.mright = +v, 'Right side');
       const a = area(st.mleft), b = area(st.mright);
       $('#pdesc').textContent = `Drag the round handle across the map to wipe between editions. Mapped mangroves went from ${fmt(a)} acres (${lab(st.mleft)}) to ${fmt(b)} acres (${lab(st.mright)}), ${sgn(b - a)} acres. Mangrove change is slow and mostly along edges, so zoom in to see it.`;
-      layL = L.geoJSON(mangYear(st.mleft), {style:mangStyle, renderer:rendL, pane:'swL'}).bindPopup(l => mangTip(l.feature.properties)).addTo(map);
-      layR = L.geoJSON(mangYear(st.mright), {style:mangStyle, renderer:rendR, pane:'swR'}).bindPopup(l => mangTip(l.feature.properties)).addTo(map);
+      layL = bindTip(L.geoJSON(mangYear(st.mleft), {style:mangStyle, renderer:rendL, pane:'swL'}), mangTip).addTo(map);
+      layR = bindTip(L.geoJSON(mangYear(st.mright), {style:mangStyle, renderer:rendR, pane:'swR'}), mangTip).addTo(map);
       tagL.textContent = '◀ ' + st.mleft; tagR.textContent = st.mright + ' ▶';
       legend([[MANG, 'Mangrove swamp']]);
       if (refit) home();
@@ -330,7 +366,7 @@ function render(refit) {
     layB = L.geoJSON(mangYear(y0), {interactive:false, style:{fillColor:MANG_BASE, fillOpacity:.7, color:MANG_BASE, weight:.3}}).addTo(map);
     fc = {type:'FeatureCollection', features: D.mchange.features.filter(f => f.properties.p === st.mperiod)};
     style = f => ({fillColor:MC[f.properties.c], fillOpacity:.95, color:MC[f.properties.c], weight:.5});
-    tip = p => pop('Mangrove ' + p.c.toLowerCase(), [p.p.replace('-', ' to '), fmt(p.ac, 1) + ' acres in this class']);
+    tip = p => pop('Mangrove ' + p.c.toLowerCase(), [p.p.replace('-', ' to '), fmt(p.ac, 1) + ' acres of this class in the study area']);
     legend([[MC.Gain, 'Gained', fmt(r.GAIN_AC, 1) + ' ac'], [MC.Loss, 'Lost', fmt(r.LOSS_AC, 1) + ' ac'], [MANG_BASE, 'Mangroves at start', fmt(r.START_AC) + ' ac']]);
   } else if (st.mode === 'mcond') {
     const M = D.stats.mangroves, get = (c) => M.condition.find(r => r.COMPARISON === st.mcmp && r.CLASS === c) || {ACRES:0, PCT_OF_FOOTPRINT:0};
@@ -342,7 +378,7 @@ function render(refit) {
     layB = L.geoJSON(mangYear(MYEARS.filter(y => y <= +pre).pop()), {interactive:false, style:{fillColor:MANG_BASE, fillOpacity:.6, color:MANG_BASE, weight:.3}}).addTo(map);
     fc = {type:'FeatureCollection', features: D.mcond.features.filter(f => f.properties.p === st.mcmp)};
     style = f => ({fillColor:MC[f.properties.c], fillOpacity:.95, color:MC[f.properties.c], weight:.6});
-    tip = p => pop(p.c, [`NDVI change, ${pre} to ${post}`, fmt(p.ac) + ' acres in this class']);
+    tip = p => pop(p.c, [`NDVI change, ${pre} to ${post}`, fmt(p.ac) + ' acres of this class in the study area']);
     legend([[MC['Severe decline'], 'Severe decline (0.20 or more)', fmt(get('Severe decline').ACRES) + ' ac'], [MC['Moderate decline'], 'Moderate decline (0.10–0.20)', fmt(get('Moderate decline').ACRES) + ' ac'],
       [MANG_BASE, 'Little change', fmt(get('Little change').ACRES) + ' ac'], [MC.Greener, 'Greener', fmt(get('Greener').ACRES) + ' ac']]);
   } else if (st.mode === 'mpersist') {
@@ -350,17 +386,17 @@ function render(refit) {
     $('#ptitle').textContent = 'How many mangrove maps show mangroves';
     $('#pdesc').textContent = `Out of ${n} land cover editions. The darkest areas were mapped as mangrove every time; pale edges come and go between editions, often because boundaries were redrawn rather than because trees changed.`;
     fc = D.mpersist; style = f => ({fillColor:PER[Math.min(PER.length - 1, Math.round((f.properties.n - 1) / (n - 1) * (PER.length - 1)))], fillOpacity:.95, color:'transparent', weight:0});
-    tip = p => pop(`Mangroves in ${p.n} of ${n} maps`, [fmt(p.ac) + ' acres in this class']);
+    tip = p => pop(`Mangroves in ${p.n} of ${n} maps`, [fmt(p.ac) + ' acres of this class in the study area']);
     legend(D.mpersist.features.map(f => [style(f).fillColor, f.properties.n + ' of ' + n + ' maps', fmt(f.properties.ac) + ' ac']));
   } else {
     $('#ptitle').textContent = 'Oyster reef, 1999 and 2021';
     $('#pdesc').textContent = 'Beds are small, so zoom in along the mangrove shorelines of Estero Bay. Red marks reef mapped in 1999 that the 2021 survey did not find.';
     fc = D.oyster; style = f => ({fillColor:OY[f.properties.c], fillOpacity:.95, color:OY[f.properties.c], weight:1.2});
-    tip = p => pop(p.c, [fmt(p.ac, 1) + ' acres in this class']);
+    tip = p => pop(p.c, [fmt(p.ac, 1) + ' acres of this class in the study area']);
     legend(D.oyster.features.map(f => [OY[f.properties.c], f.properties.c, fmt(f.properties.ac, 1) + ' ac']));
   }
   clip();
-  lay = L.geoJSON(fc, {style}).bindPopup(l => tip(l.feature.properties)).addTo(map);
+  lay = bindTip(L.geoJSON(fc, {style}), tip).addTo(map);
   if (refit && st.mode === 'oyster') map.fitBounds(lay.getBounds(), {padding:[10, 10]});
   else if (refit) home();
 }

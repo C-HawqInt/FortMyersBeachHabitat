@@ -258,16 +258,32 @@ def oysters(cfg, raw, study, clipped, crs, out):
 
 # ---------- web export ----------
 def to_fc(gdf, tol, props):
-    g = gdf.copy()
-    if tol:
-        g["geometry"] = g.geometry.simplify(tol, preserve_topology=True)
-    g = g[~g.is_empty].to_crs(4326)
+    """GeoJSON (WGS84) for the website. Each feature keeps "pa": the exact area in acres of every polygon
+    in it, measured in the working CRS before simplification and listed in the same order as the parts."""
+    from pyproj import Transformer
+    from shapely.ops import transform as shp_transform
+    fwd = Transformer.from_crs(gdf.crs, 4326, always_xy=True).transform
     rnd = lambda c: [rnd(x) for x in c] if isinstance(c[0], (list, tuple)) else [round(c[0], 5), round(c[1], 5)]
+    val = lambda v: round(float(v), 2) if isinstance(v, (float, np.floating)) else (int(v) if isinstance(v, np.integer) else v)
     feats = []
-    for _, r in g.iterrows():
-        geom = r.geometry.__geo_interface__
+    for _, r in gdf.iterrows():
+        g = r.geometry
+        if g is None or g.is_empty:
+            continue
+        parts = list(g.geoms) if g.geom_type == "MultiPolygon" else [g]
+        keep, pa = [], []
+        for part in parts:
+            sp = part.simplify(tol, preserve_topology=True) if tol else part
+            if sp.is_empty or sp.geom_type != "Polygon":
+                continue
+            keep.append(sp); pa.append(round(part.area / ACRE, 4))
+        if not keep:
+            continue
+        geom = shp_transform(fwd, MultiPolygon(keep)).__geo_interface__
+        p = {k: val(r[k]) for k in props}
+        p["pa"] = pa
         feats.append({"type": "Feature", "geometry": {"type": geom["type"], "coordinates": rnd(json.loads(json.dumps(geom["coordinates"])))},
-                      "properties": {k: (round(float(r[k]), 2) if isinstance(r[k], (float, np.floating)) else (int(r[k]) if isinstance(r[k], (np.integer,)) else r[k])) for k in props}})
+                      "properties": p})
     return {"type": "FeatureCollection", "features": feats}
 
 
