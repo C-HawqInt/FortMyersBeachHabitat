@@ -19,6 +19,8 @@ An interactive map and statistics page from C-HAWQ (Coastal Habitat and Water Qu
 | Mangroves → How often present | How many of the seven editions mapped mangrove at each spot |
 | Oysters 1999 vs 2021 | Reef mapped in both surveys, only in 1999 (field-check for loss), or only in 2021 |
 
+A **Map / Satellite** switch in the lower-right corner of the map swaps the gray land basemap for Esri World Imagery, with a slider to fade the habitat layers. The page remembers the choice in each viewer's browser.
+
 The page also includes charts of acres by year and gain and loss, trend tests, paired grid-cell tests, an oyster comparison table, and caveats.
 
 ## Repository layout

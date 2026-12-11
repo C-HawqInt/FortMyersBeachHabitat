@@ -76,7 +76,7 @@ function init() {
 
   if (S.mangroves) initMangroves(S.mangroves);
   buildMap(S);
-  $('#status').textContent = 'Drag to pan, scroll or use + and − to zoom, and select an area for its details.';
+  $('#status').textContent = HINT;
 }
 
 
@@ -130,7 +130,7 @@ function initMangroves(M) {
 
 /* ---------- map ---------- */
 let map, lay, layL, layR, layB, rendL, rendR, divider, tagL, tagR;
-function home() { const b = D.stats.bounds; map.fitBounds([[b[1], b[0]], [b[3], b[2]]]); }
+function home() { const b = D.stats.bounds; map.fitBounds([[b[1], b[0]], [b[3], b[2]]]); if (map.options.zoomSnap === 1) map.setZoom(Math.round(map.getZoom())); }
 function buildMap() {
   map = L.map('map', {preferCanvas:true, zoomAnimation:false, markerZoomAnimation:false, fadeAnimation:false,
     attributionControl:false, zoomSnap:0.25, minZoom:10, maxZoom:18});
@@ -141,7 +141,34 @@ function buildMap() {
   N.addTo(map);
   const dark = document.documentElement.dataset.theme === 'dark' ||
     (document.documentElement.dataset.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
-  L.geoJSON(D.land, {interactive:false, style:{fillColor: dark ? '#24314d' : '#e3e6ec', fillOpacity:1, color:'#b7bfcf', weight:0.8}}).addTo(map);
+  // Basemaps: the gray land layer drawn from the survey maps, or Esri World Imagery.
+  map.createPane('base').style.zIndex = 350;
+  const landStyle = {fillColor: dark ? '#24314d' : '#e3e6ec', fillOpacity:1, color:'#b7bfcf', weight:0.8};
+  const land = L.geoJSON(D.land, {interactive:false, pane:'base', renderer:L.canvas({pane:'base'}), style:landStyle}).addTo(map);
+  const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {maxNativeZoom:19, maxZoom:18, attribution:'Imagery: Esri, Maxar, Earthstar Geographics, and the GIS User Community'});
+  L.control.attribution({prefix:false, position:'bottomright'}).addTo(map);
+  const BM = L.control({position:'bottomright'});
+  BM.onAdd = () => {
+    const d = L.DomUtil.create('div', 'basemap');
+    d.innerHTML = '<div class="bmseg" role="group" aria-label="Basemap"><button type="button" data-b="map" aria-pressed="true">Map</button><button type="button" data-b="sat" aria-pressed="false">Satellite</button></div>' +
+      '<label class="bmop">Layer opacity <input type="range" min="15" max="100" step="5" value="100" aria-label="Habitat layer opacity"></label>';
+    L.DomEvent.disableClickPropagation(d); L.DomEvent.disableScrollPropagation(d);
+    const setBase = b => {
+      d.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.b === b));
+      // Imagery tiles show hairline seams at fractional zooms, so satellite view snaps to whole zoom levels.
+      if (b === 'sat') { map.options.zoomSnap = 1; map.setZoom(Math.round(map.getZoom())); map.addLayer(sat); map.removeLayer(land); map.getContainer().classList.add('sat'); }
+      else { map.options.zoomSnap = 0.25; map.removeLayer(sat); map.addLayer(land); map.getContainer().classList.remove('sat'); }
+      try { localStorage.setItem('fmb-basemap', b); } catch (e) {}
+    };
+    const setOp = v => ['overlayPane', 'swL', 'swR'].forEach(p => map.getPane(p).style.opacity = v / 100);
+    d.querySelectorAll('button').forEach(x => x.addEventListener('click', () => setBase(x.dataset.b)));
+    const rng = d.querySelector('input'); rng.addEventListener('input', () => setOp(+rng.value));
+    let saved = null; try { saved = localStorage.getItem('fmb-basemap'); } catch (e) {}
+    setTimeout(() => { if (saved === 'sat') setBase('sat'); }, 0);
+    return d;
+  };
+  BM.addTo(map);
 
   // Swipe: two panes, each with its own canvas, clipped at the divider.
   map.createPane('swL').style.zIndex = 410; map.createPane('swR').style.zIndex = 411;
@@ -201,7 +228,7 @@ const savTip = p => pop(p.cls + ' seagrass, ' + p.year, [fmt(p.ac) + ' acres in 
 const acOf = (fc, cls) => (fc.features.find(f => f.properties.cls === cls) || {properties:{ac:0}}).properties.ac;
 
 const MFILES = {myear:['mangrove'], mchange:['mangrove', 'mchange'], mcond:['mangrove', 'mcond'], mpersist:['mpersist']};
-const HINT = 'Drag to pan, scroll or use + and − to zoom, and select an area for its details.';
+const HINT = 'Drag to pan, scroll or use + and − to zoom, and select an area for its details. Switch to Satellite in the map corner to see aerial imagery.';
 const MC = {Gain:'#3f886c', Loss:'#b4331f', 'Severe decline':'#b4331f', 'Moderate decline':'#d98e1a', 'Greener':'#48c5e3'};
 const MANG = '#255241', MANG_BASE = '#a4cfbc';
 const mangYear = y => ({type:'FeatureCollection', features: D.mangrove.features.filter(f => f.properties.year == y)});
